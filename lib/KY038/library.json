@@ -1,0 +1,10 @@
+{
+  "name": "KY038",
+  "version": "1.0.0",
+  "description": "Reads the sound level from a KY-038 microphone module",
+  "frameworks": "arduino",
+  "platforms": [
+    "espressif32",
+    "espressif8266"
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "name": "SoundController",
+  "version": "1.0.0",
+  "description": "Non-blocking buzzer alerts and chime melodies",
+  "frameworks": "arduino",
+  "platforms": [
+    "espressif32",
+    "espressif8266"
+  ]
+}

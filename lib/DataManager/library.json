@@ -1,0 +1,10 @@
+{
+  "name": "DataManager",
+  "version": "1.0.0",
+  "description": "Packs, unpacks and receives sensor data packets over TCP",
+  "frameworks": "arduino",
+  "platforms": [
+    "espressif32",
+    "espressif8266"
+  ]
+}

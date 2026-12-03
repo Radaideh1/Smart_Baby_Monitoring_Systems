@@ -1,0 +1,10 @@
+{
+  "name": "WiFiManager",
+  "version": "1.0.0",
+  "description": "WiFi connection and TCP server management (ESP32 / ESP8266)",
+  "frameworks": "arduino",
+  "platforms": [
+    "espressif32",
+    "espressif8266"
+  ]
+}
