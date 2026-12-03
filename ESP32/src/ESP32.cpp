@@ -8,6 +8,7 @@
 #include "SoundController.h"
 #include "Button.h"
 
+
 // Enums : 
 enum enSoundCases{
 Non = 0 , Normal = 1  , Medium = 2, High = 3
@@ -17,12 +18,21 @@ enum class enMonitoringState {
     OFF , MONITORING 
 };
 
+enum class enCommand : uint32_t {None = 0 , AC_On = 1 , AC_Off = 2};
+
 
 // Variables : 
 unsigned long lastWaitPrint = 0;
 enSoundCases lastSoundCase;
 enMonitoringState Moni;
+enCommand AC_Status = enCommand::AC_Off;
+
+
 const char* soundCases[4] = {"None", "Normal", "Suspicious", "Crying"};
+
+const int G_pin = 12;
+const int R_pin = 14;
+const int B_pin = 27;
 
 
 // Objects : 
@@ -49,6 +59,12 @@ void setup_lcd() {
     lcd.setCursor(0, 0);
     lcd.print("Waiting data...");
 }
+void setup_RBG(){
+    pinMode(G_pin,OUTPUT);
+    pinMode(R_pin,OUTPUT);
+    pinMode(B_pin,OUTPUT);
+}
+
 
 // Function : 
 enSoundCases _ChildScreamingLevel(uint16_t sound) {
@@ -106,7 +122,6 @@ void handleButton(){
         else if (Moni == enMonitoringState::OFF){
         soundController.StopAlert();
         lcd.clear();
-        lcd.setCursor(0,0);
         lcd.noBacklight();
         
     }
@@ -114,6 +129,36 @@ void handleButton(){
     }
 
 }
+void controlAC(enButtonEvent ButtonAC){
+
+    if (ButtonAC == enButtonEvent::ShortPress){
+        BT2.resutStatus();
+        dataManager.SendData(static_cast<uint32_t>(enCommand::AC_On), wifiManger);
+        AC_Status = enCommand::AC_On;
+        RBG(AC_Status);          // ← مرة وحدة، لحظة الضغط
+    }
+    else if (ButtonAC == enButtonEvent::LongPress){
+        BT2.resutStatus();
+        dataManager.SendData(static_cast<uint32_t>(enCommand::AC_Off), wifiManger);
+        AC_Status = enCommand::AC_Off;
+        RBG(AC_Status);          // ← مرة وحدة، لحظة الضغط
+    }
+}
+void RBG(enCommand status){
+
+    if (status == enCommand::AC_On){
+        analogWrite(R_pin, 0);
+        analogWrite(G_pin, 255);
+        analogWrite(B_pin, 0);
+    }
+    else if (status == enCommand::AC_Off){
+        analogWrite(R_pin, 255);
+        analogWrite(G_pin, 0);
+        analogWrite(B_pin, 0);
+    }
+}
+
+
 
 // Print : 
 void DisplayDataInLED(float temperature, float humidity, enSoundCases sound) {
@@ -154,9 +199,13 @@ void setup() {
     wifiManger.begin();
     soundController.begin();
     BT1.begin();
+    BT2.begin();
     setup_lcd();
     lastSoundCase = Non;
     Moni = enMonitoringState::MONITORING;
+    setup_RBG();
+    RBG(AC_Status);
+
 }
 
 void loop() {
@@ -164,13 +213,18 @@ void loop() {
     wifiManger.check_TCP_Connection();
     soundController.Update();
     BT1.update();
-    enButtonEvent ButtonEvent = BT1.getStatus();
+    BT2.update();
+    enButtonEvent ButtonON_OFF = BT1.getStatus();
+    enButtonEvent ButtonAC = BT2.getStatus();
 
     handleButton();
     
-    uint32_t data;
-
+    controlAC(ButtonAC);
+    RBG(AC_Status);
     
+    
+    
+    uint32_t data;
     
     if (dataManager.ReceiveData(data,wifiManger)) {
         // Data Collection
@@ -182,7 +236,7 @@ void loop() {
         DisplayDataInSerial(data,temp,humi, sound);
         DisplayDataInLED(temp, humi, _ChildScreamingLevel(sound));
         // play sound 
-        if (Moni == enMonitoringState::MONITORING ){
+        if (Moni == enMonitoringState::MONITORING){
             playSound(sound);
         }
 
