@@ -6,15 +6,25 @@
 #include "WiFiManager.h"
 #include "DataManager.h"
 #include "SoundController.h"
+#include "Button.h"
 
 // Enums : 
 enum enSoundCases{
 Non = 0 , Normal = 1  , Medium = 2, High = 3
 };
 
+enum class enMonitoringState {
+    OFF , MONITORING , constOFF, constMONITORING
+};
+
+
+
 // Variables : 
 unsigned long lastWaitPrint = 0;
 enSoundCases lastSoundCase;
+
+enMonitoringState Moni;
+
 const char* soundCases[4] = {"None", "Normal", "Suspicious", "Crying"};
 
 
@@ -23,6 +33,11 @@ WiFiManager wifiManger(My_SSID,MY_PASSWORD,8080);
 DataManager dataManager;
 SoundController soundController(13);
 LiquidCrystal_I2C lcd(0x27, 16, 2);
+Button BT1(34);
+Button BT2(35);
+
+void DisplayDataInLED(float temperature, float humidity, enSoundCases sound);
+void DisplayDataInSerial(float data ,float temperature, float humidity, float sound);
 
 
 // setup Funtion : 
@@ -74,6 +89,18 @@ void playSound(uint16_t sound){
 
 }
 
+
+void Switch_Status_For_Monitoring(enMonitoringState& temp){
+
+    if (temp == enMonitoringState::MONITORING || temp == enMonitoringState::constMONITORING){
+        temp = enMonitoringState::OFF;
+    }
+    else if (temp == enMonitoringState::OFF || temp == enMonitoringState::constOFF){
+        temp = enMonitoringState::MONITORING;
+    }
+}
+
+
 // Print : 
 void DisplayDataInLED(float temperature, float humidity, enSoundCases sound) {
 
@@ -107,39 +134,75 @@ void DisplayDataInSerial(float data ,float temperature, float humidity, float so
     
 }
 
+void handleButton(){
+
+    if  (BT1.getStatus() == enButtonEvent::ShortPress){
+        BT1.resutStatus();
+        Switch_Status_For_Monitoring(Moni);
+    }
+
+    if (Moni == enMonitoringState::MONITORING){
+        lcd.backlight();
+        Moni =enMonitoringState::constMONITORING;
+
+    }
+    else if (Moni == enMonitoringState::OFF){
+        soundController.StopAlert();
+        lcd.clear();
+        lcd.setCursor(0,0);
+        lcd.noBacklight();
+        Moni = enMonitoringState::constOFF;
+    }
+
+
+}
+
+
 
 // Main Function: 
 void setup() {
     Serial.begin(115200);
     wifiManger.begin();
-    setup_lcd();
     soundController.begin();
+    BT1.begin();
+    setup_lcd();
     lastSoundCase = Non;
+    Moni = enMonitoringState::MONITORING;
 }
 
 void loop() {
 
     wifiManger.check_TCP_Connection();
     soundController.Update();
+    BT1.update();
+    enButtonEvent ButtonEvent = BT1.getStatus();
 
+    handleButton();
     
     uint32_t data;
+
+    
+    
     if (dataManager.ReceiveData(data,wifiManger)) {
         // Data Collection
         uint16_t temp, humi, sound;
         temp = dataManager.ExtractData(data,0,0xFF);
         humi = dataManager.ExtractData(data,8,0XFF);
         sound = dataManager.ExtractData(data,16,0XFFFF);
-        // Display 
+
         DisplayDataInSerial(data,temp,humi, sound);
         DisplayDataInLED(temp, humi, _ChildScreamingLevel(sound));
         // play sound 
-        playSound(sound);
-    }
+        if (Moni ==enMonitoringState::constMONITORING || Moni == enMonitoringState::MONITORING ){
+            playSound(sound);
+        }
 
+    }
     else if (millis() - lastWaitPrint >= 500) {
 
         lastWaitPrint = millis();
         Serial.println("Waiting for Data...");
     }
+
+
 }
