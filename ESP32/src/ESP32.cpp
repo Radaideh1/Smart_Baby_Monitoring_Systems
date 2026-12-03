@@ -18,13 +18,10 @@ enum class enMonitoringState {
 };
 
 
-
 // Variables : 
 unsigned long lastWaitPrint = 0;
 enSoundCases lastSoundCase;
-
 enMonitoringState Moni;
-
 const char* soundCases[4] = {"None", "Normal", "Suspicious", "Crying"};
 
 
@@ -35,9 +32,6 @@ SoundController soundController(13);
 LiquidCrystal_I2C lcd(0x27, 16, 2);
 Button BT1(34);
 Button BT2(35);
-
-void DisplayDataInLED(float temperature, float humidity, enSoundCases sound);
-void DisplayDataInSerial(float data ,float temperature, float humidity, float sound);
 
 
 // setup Funtion : 
@@ -55,7 +49,6 @@ void setup_lcd() {
     lcd.setCursor(0, 0);
     lcd.print("Waiting data...");
 }
-
 
 // Function : 
 enSoundCases _ChildScreamingLevel(uint16_t sound) {
@@ -88,9 +81,9 @@ void playSound(uint16_t sound){
     }
 
 }
-
-
 void Switch_Status_For_Monitoring(enMonitoringState& temp){
+
+
 
     if (temp == enMonitoringState::MONITORING ){
         temp = enMonitoringState::OFF;
@@ -99,7 +92,28 @@ void Switch_Status_For_Monitoring(enMonitoringState& temp){
         temp = enMonitoringState::MONITORING;
     }
 }
+void handleButton(){
 
+    if  (BT1.getStatus() == enButtonEvent::ShortPress){
+        BT1.resutStatus();
+        Switch_Status_For_Monitoring(Moni);
+
+
+        if (Moni == enMonitoringState::MONITORING){
+        lcd.backlight();
+        }
+
+        else if (Moni == enMonitoringState::OFF){
+        soundController.StopAlert();
+        lcd.clear();
+        lcd.setCursor(0,0);
+        lcd.noBacklight();
+        
+    }
+
+    }
+
+}
 
 // Print : 
 void DisplayDataInLED(float temperature, float humidity, enSoundCases sound) {
@@ -133,31 +147,6 @@ void DisplayDataInSerial(float data ,float temperature, float humidity, float so
         Serial.println(sound);
     
 }
-
-void handleButton(){
-
-    if  (BT1.getStatus() == enButtonEvent::ShortPress){
-        BT1.resutStatus();
-        Switch_Status_For_Monitoring(Moni);
-
-
-        if (Moni == enMonitoringState::MONITORING){
-        lcd.backlight();
-        }
-
-        else if (Moni == enMonitoringState::OFF){
-        soundController.StopAlert();
-        lcd.clear();
-        lcd.setCursor(0,0);
-        lcd.noBacklight();
-        
-    }
-
-    }
-
-}
-
-
 
 // Main Function: 
 void setup() {
