@@ -14,7 +14,7 @@ Non = 0 , Normal = 1  , Medium = 2, High = 3
 };
 
 enum class enMonitoringState {
-    OFF , MONITORING , constOFF, constMONITORING
+    OFF , MONITORING 
 };
 
 
@@ -92,10 +92,10 @@ void playSound(uint16_t sound){
 
 void Switch_Status_For_Monitoring(enMonitoringState& temp){
 
-    if (temp == enMonitoringState::MONITORING || temp == enMonitoringState::constMONITORING){
+    if (temp == enMonitoringState::MONITORING ){
         temp = enMonitoringState::OFF;
     }
-    else if (temp == enMonitoringState::OFF || temp == enMonitoringState::constOFF){
+    else if (temp == enMonitoringState::OFF ){
         temp = enMonitoringState::MONITORING;
     }
 }
@@ -139,21 +139,21 @@ void handleButton(){
     if  (BT1.getStatus() == enButtonEvent::ShortPress){
         BT1.resutStatus();
         Switch_Status_For_Monitoring(Moni);
-    }
 
-    if (Moni == enMonitoringState::MONITORING){
+
+        if (Moni == enMonitoringState::MONITORING){
         lcd.backlight();
-        Moni =enMonitoringState::constMONITORING;
+        }
 
-    }
-    else if (Moni == enMonitoringState::OFF){
+        else if (Moni == enMonitoringState::OFF){
         soundController.StopAlert();
         lcd.clear();
         lcd.setCursor(0,0);
         lcd.noBacklight();
-        Moni = enMonitoringState::constOFF;
+        
     }
 
+    }
 
 }
 
@@ -193,7 +193,7 @@ void loop() {
         DisplayDataInSerial(data,temp,humi, sound);
         DisplayDataInLED(temp, humi, _ChildScreamingLevel(sound));
         // play sound 
-        if (Moni ==enMonitoringState::constMONITORING || Moni == enMonitoringState::MONITORING ){
+        if (Moni == enMonitoringState::MONITORING ){
             playSound(sound);
         }
 
