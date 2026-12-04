@@ -18,6 +18,7 @@ enum class enMonitoringState {
     OFF , MONITORING 
 };
 
+// Commands between the boards. MUST match the enum in ESP8266.cpp
 enum class enCommand : uint32_t {None = 0 , AC_On = 1 , AC_Off = 2};
 
 
@@ -117,6 +118,7 @@ void handleButton(){
 
         if (Moni == enMonitoringState::MONITORING){
         lcd.backlight();
+        lastSoundCase = Non;     // so the next cry triggers the alert again
         }
 
         else if (Moni == enMonitoringState::OFF){
@@ -129,21 +131,6 @@ void handleButton(){
     }
 
 }
-void controlAC(enButtonEvent ButtonAC){
-
-    if (ButtonAC == enButtonEvent::ShortPress){
-        BT2.resutStatus();
-        dataManager.SendData(static_cast<uint32_t>(enCommand::AC_On), wifiManger);
-        AC_Status = enCommand::AC_On;
-        RBG(AC_Status);          // ← مرة وحدة، لحظة الضغط
-    }
-    else if (ButtonAC == enButtonEvent::LongPress){
-        BT2.resutStatus();
-        dataManager.SendData(static_cast<uint32_t>(enCommand::AC_Off), wifiManger);
-        AC_Status = enCommand::AC_Off;
-        RBG(AC_Status);          // ← مرة وحدة، لحظة الضغط
-    }
-}
 void RBG(enCommand status){
 
     if (status == enCommand::AC_On){
@@ -155,6 +142,21 @@ void RBG(enCommand status){
         analogWrite(R_pin, 255);
         analogWrite(G_pin, 0);
         analogWrite(B_pin, 0);
+    }
+}
+void controlAC(enButtonEvent ButtonAC){
+
+    if (ButtonAC == enButtonEvent::ShortPress){
+        BT2.resutStatus();
+        dataManager.SendData(static_cast<uint32_t>(enCommand::AC_On), wifiManger);
+        AC_Status = enCommand::AC_On;
+        RBG(AC_Status);          // once, at the moment of the press
+    }
+    else if (ButtonAC == enButtonEvent::LongPress){
+        BT2.resutStatus();
+        dataManager.SendData(static_cast<uint32_t>(enCommand::AC_Off), wifiManger);
+        AC_Status = enCommand::AC_Off;
+        RBG(AC_Status);          // once, at the moment of the press
     }
 }
 
@@ -214,13 +216,11 @@ void loop() {
     soundController.Update();
     BT1.update();
     BT2.update();
-    enButtonEvent ButtonON_OFF = BT1.getStatus();
     enButtonEvent ButtonAC = BT2.getStatus();
 
     handleButton();
     
     controlAC(ButtonAC);
-    RBG(AC_Status);
     
     
     
