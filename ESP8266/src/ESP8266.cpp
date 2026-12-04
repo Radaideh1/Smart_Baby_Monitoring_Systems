@@ -1,37 +1,34 @@
 #include <Arduino.h>
 #include <DHT.h>
-#include <ESP8266WiFi.h>
-#include <CoolixAC.h>
-#include "secrets.h"
 
+// Class i made : 
+#include "secrets.h"
+#include "WiFiManager.h"
+#include "DataManager.h"
+#include "CoolixAC.h"
 #include "KY038.h"
 
+enum class enCommand : uint32_t {None = 0 , AC_On = 1 , AC_Off = 2};
 
 
-
-// Valriables : 
+// Variables : 
 
 #define DHT_Type DHT11
 
-const int DHT_PIN = 4;   
-const int IR_PIN  = 5;    
+const int DHT_PIN = 4;   // D2
+const int IR_PIN  = 5;   // D1
 
-const char* ssid     = My_SSID;
-const char* password = MY_PASSWORD;
-
-const char* serverIP = ESP_serverIP;  
 const uint16_t serverPort = 8080;
 
-const unsigned long SEND_INTERVAL      = 3000;
-const unsigned long RECONNECT_INTERVAL = 2000;
+const unsigned long SEND_INTERVAL = 3000;
 
-unsigned long previousMillis          = 0;
-unsigned long previousReconnectMillis = 0;
-
-// Object : 
+unsigned long previousMillis = 0;
 
 
-WiFiClient client;
+// Objects : 
+
+WiFiManager wifiManager(My_SSID, MY_PASSWORD, ESP_serverIP, serverPort);   // Client role
+DataManager dataManager;
 
 CoolixAC ac(IR_PIN);
 
@@ -40,85 +37,13 @@ DHT dht(DHT_PIN, DHT_Type);
 KY038 ky(A0);
 
 
-// WiFi and Connection : 
-
-void connect_WiFi() {
-
-    WiFi.mode(WIFI_STA);
-    WiFi.begin(ssid, password);
-
-    Serial.println("\n\nConnecting to WiFi");
-
-    while (WiFi.status() != WL_CONNECTED) {
-        delay(500);
-        Serial.print(".");
-    }
-
-    Serial.println("\nWiFi Connected!");
-    Serial.println(WiFi.localIP());
-}
-
-void connect_TCP_Server() {
-
-    if (client.connect(serverIP, serverPort)) {
-
-        client.setNoDelay(true);
-
-        Serial.println("Connected to ESP32 (TCP)!");
-        Serial.println(client.remoteIP());
-    }
-    else {
-        Serial.println("Connection Failed (TCP)!");
-    }
-}
-
-void check_TCP_Connection() {
-
-    if (WiFi.status() != WL_CONNECTED) {
-        return;
-    }
-
-    if (!client.connected()) {
-
-        unsigned long now = millis();
-
-        if (now - previousReconnectMillis >= RECONNECT_INTERVAL) {
-
-            previousReconnectMillis = now;
-
-            client.stop();
-
-            Serial.println("Connecting to ESP32 with TCP...");
-
-            connect_TCP_Server();
-        }
-    }
-}
-
-
-
-// Setup Function : 
-void setup_IR() {
-
-    ac.begin();
-}
-
-
-
 // Function : 
-uint32_t packData(uint8_t temperature, uint8_t humidity,uint16_t sound) {
-
-    return ((uint32_t)temperature) |
-           ((uint32_t)humidity << 8) | 
-           ((uint32_t)sound << 16);
-}
-
 
 bool Read_Data(uint32_t &AllData) {
 
     float temperature = dht.readTemperature();
     float humidity    = dht.readHumidity();
-    uint16_t  sound = (uint16_t )ky.get_value();
+    uint16_t sound    = (uint16_t)ky.get_value();
 
     if (isnan(temperature) || isnan(humidity)) {
         Serial.println("DHT Reading Failed!");
@@ -131,32 +56,24 @@ bool Read_Data(uint32_t &AllData) {
     if (humidity < 0)      humidity = 0;
     if (humidity > 100)    humidity = 100;
 
-    AllData = packData((uint8_t)temperature, (uint8_t)humidity,(uint16_t)sound);
+    // Packet layout: [ sound : 16 bits | humidity : 8 bits | temperature : 8 bits ]
+    uint32_t packet = 0;
+    packet = dataManager.InsertData(packet, (uint8_t)temperature, 0);
+    packet = dataManager.InsertData(packet, (uint8_t)humidity,    8);
+    packet = dataManager.InsertData(packet, sound,                16);
+
+    AllData = packet;
 
     return true;
-}
-
-void sendData(uint32_t Data) {
-
-    if (client.connected()) {
-
-        client.println(Data);
-
-        Serial.print("Sent Data: ");
-        Serial.println(Data);
-    }
-    else {
-        Serial.println("Data transmission failed!");
-    }
 }
 
 
 // Print : 
 void Print_Data(uint32_t Data) {
 
-    uint8_t temperature = Data & 0xFF;
-    uint8_t humidity    = (Data >> 8) & 0xFF;
-    uint16_t sound = (Data >> 16) & 0xFFFF;
+    uint8_t  temperature = dataManager.ExtractData(Data, 0,  0xFF);
+    uint8_t  humidity    = dataManager.ExtractData(Data, 8,  0xFF);
+    uint16_t sound       = dataManager.ExtractData(Data, 16, 0xFFFF);
 
     Serial.println("------- Sensor Data -------");
 
@@ -174,6 +91,7 @@ void Print_Data(uint32_t Data) {
     Serial.println("---------------------------");
 }
 
+
 // Main : 
 void setup() {
 
@@ -181,17 +99,15 @@ void setup() {
 
     dht.begin();
 
-    setup_IR();
+    ac.begin();
 
-    connect_WiFi();
-
-    connect_TCP_Server();
+    wifiManager.begin();
 }
 
 
 void loop() {
 
-    check_TCP_Connection();
+    wifiManager.check_TCP_Connection();
 
     unsigned long now = millis();
 
@@ -199,7 +115,7 @@ void loop() {
 
         previousMillis = now;
 
-        if (client.connected()) {
+        if (wifiManager.isConnected()) {
 
             uint32_t Data;
 
@@ -207,9 +123,14 @@ void loop() {
 
                 Print_Data(Data);
 
-                sendData(Data);
+                if (dataManager.SendData(Data, wifiManager)) {
+                    Serial.print("Sent Data: ");
+                    Serial.println(Data);
+                }
+                else {
+                    Serial.println("Data transmission failed!");
+                }
             }
         }
     }
-    
 }

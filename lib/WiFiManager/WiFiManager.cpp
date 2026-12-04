@@ -2,23 +2,97 @@
 
 
 
-WiFiManager::WiFiManager(const char* ssid,const char* password,uint16_t serverPort)
+// Server role (ESP32)
+WiFiManager::WiFiManager(const char* ssid, const char* password, uint16_t serverPort)
     : SSID(ssid),
       PASSWORD(password),
+      SERVERIP(nullptr),
       SERVERPORT(serverPort),
-      server(serverPort) {
-
-        
-
+      ROLE(enWiFiRole::Server),
+      server(serverPort),
+      _lastReconnectAttempt(0) {
 }
+
+// Client role (ESP8266)
+WiFiManager::WiFiManager(const char* ssid, const char* password, const char* serverIP, uint16_t serverPort)
+    : SSID(ssid),
+      PASSWORD(password),
+      SERVERIP(serverIP),
+      SERVERPORT(serverPort),
+      ROLE(enWiFiRole::Client),
+      server(serverPort),
+      _lastReconnectAttempt(0) {
+}
+
 
 void WiFiManager::begin(){
 
     _connect_WiFi();
-    _start_TCP_Server();
+
+    if (ROLE == enWiFiRole::Server) {
+        _start_TCP_Server();
+    }
+    else {
+        _connect_TCP_Server();
+        _lastReconnectAttempt = millis();
+    }
 }
 
 void WiFiManager::check_TCP_Connection(){
+
+    // Without WiFi there is nothing to do (the core reconnects WiFi on its own)
+    if (WiFi.status() != WL_CONNECTED) {
+        return;
+    }
+
+    if (ROLE == enWiFiRole::Server) {
+        _accept_Client();
+    }
+    else {
+        _reconnect_If_Needed();
+    }
+}
+
+bool WiFiManager::isConnected(){
+    return client.connected();
+}
+
+
+// Private Function : 
+
+void WiFiManager::_connect_WiFi(){
+
+    WiFi.mode(WIFI_STA);
+    WiFi.begin(SSID, PASSWORD);
+
+    Serial.print("Connecting to WiFi ");
+
+    while (WiFi.status() != WL_CONNECTED) {
+        delay(500);
+        Serial.print(".");
+    }
+
+    Serial.println("\nWiFi Connected!");
+    Serial.println(WiFi.localIP());
+}
+
+
+// ---------- Server role ----------
+
+void WiFiManager::_start_TCP_Server(){
+
+    server.begin();
+
+    Serial.println("TCP Server Started");
+
+    Serial.print("Server IP: ");
+    Serial.println(WiFi.localIP());
+
+    Serial.print("Server Port: ");
+    Serial.println(SERVERPORT);
+}
+
+void WiFiManager::_accept_Client(){
 
     // Drop dead client
     if (client && !client.connected()) {
@@ -40,7 +114,7 @@ void WiFiManager::check_TCP_Connection(){
             client = newClient;
             client.setNoDelay(true);
 
-            Serial.println("ESP8266 Connected!");
+            Serial.println("Client Connected!");
             Serial.print("Client IP: ");
             Serial.println(client.remoteIP());
 
@@ -48,41 +122,41 @@ void WiFiManager::check_TCP_Connection(){
             Serial.println(client.remotePort());
         }
     }
-
-
 }
 
 
-// Private Function : 
+// ---------- Client role ----------
 
-void WiFiManager::_connect_WiFi(){
+void WiFiManager::_connect_TCP_Server(){
 
-    WiFi.mode(WIFI_STA);
-    WiFi.begin(SSID, PASSWORD);
+    if (client.connect(SERVERIP, SERVERPORT)) {
 
-    Serial.print("Connecting to WiFi ");
+        client.setNoDelay(true);
 
-    while (WiFi.status() != WL_CONNECTED) {
-        delay(500);
-        Serial.print(".");
+        Serial.println("Connected to server (TCP)!");
+        Serial.println(client.remoteIP());
+    }
+    else {
+        Serial.println("Connection Failed (TCP)!");
+    }
+}
+
+void WiFiManager::_reconnect_If_Needed(){
+
+    if (client.connected()) {
+        return;
     }
 
-    Serial.println("\nWiFi Connected!");
-    Serial.println(WiFi.localIP());
+    unsigned long now = millis();
 
+    if (now - _lastReconnectAttempt >= RECONNECT_INTERVAL) {
 
-}
+        _lastReconnectAttempt = now;
 
-void WiFiManager::_start_TCP_Server(){
+        client.stop();
 
-    server.begin();
+        Serial.println("Connecting to server with TCP...");
 
-    Serial.println("TCP Server Started");
-
-    Serial.print("Server IP: ");
-    Serial.println(WiFi.localIP());
-
-    Serial.print("Server Port: ");
-    Serial.println(SERVERPORT);
-
+        _connect_TCP_Server();
+    }
 }

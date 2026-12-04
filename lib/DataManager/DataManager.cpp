@@ -1,7 +1,7 @@
 #include "DataManager.h"
 
 
-bool DataManager::ReceiveData(uint32_t &receiveData, WiFiManager WM){
+bool DataManager::ReceiveData(uint32_t &receiveData, WiFiManager &WM){
 
     if (WM.client.connected() && WM.client.available()) {
 
@@ -19,10 +19,18 @@ bool DataManager::ReceiveData(uint32_t &receiveData, WiFiManager WM){
     }
 
     return false;
-
-
 }
 
+bool DataManager::SendData(uint32_t data, WiFiManager &WM){
+
+    if (!WM.client.connected()) {
+        return false;
+    }
+
+    WM.client.println(data);
+
+    return true;
+}
 
 uint32_t DataManager::ExtractData(uint32_t data, uint8_t shift, uint16_t mask){
     return (data >> shift) & mask;
