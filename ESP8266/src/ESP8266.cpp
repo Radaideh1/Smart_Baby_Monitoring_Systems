@@ -8,6 +8,7 @@
 #include "CoolixAC.h"
 #include "KY038.h"
 
+// Commands between the boards. MUST match the enum in ESP32.cpp
 enum class enCommand : uint32_t {None = 0 , AC_On = 1 , AC_Off = 2};
 
 
@@ -21,6 +22,8 @@ const int IR_PIN  = 5;   // D1
 const uint16_t serverPort = 8080;
 
 const unsigned long SEND_INTERVAL = 3000;
+
+const uint8_t AC_TEMPERATURE = 24;   // used every time the AC is turned on
 
 unsigned long previousMillis = 0;
 
@@ -68,6 +71,36 @@ bool Read_Data(uint32_t &AllData) {
 }
 
 
+void handleCommand() {
+
+    uint32_t received;
+
+    if (!dataManager.ReceiveData(received, wifiManager)) {
+        return;
+    }
+
+    switch (static_cast<enCommand>(received)) {
+
+        case enCommand::AC_On:
+            ac.on();      // sends the full stored state: Auto mode, AC_TEMPERATURE
+            Serial.print("AC -> ON (Auto, ");
+            Serial.print(AC_TEMPERATURE);
+            Serial.println(" C)");
+            break;
+
+        case enCommand::AC_Off:
+            ac.off();
+            Serial.println("AC -> OFF");
+            break;
+
+        default:
+            Serial.print("Unknown command: ");
+            Serial.println(received);
+            break;
+    }
+}
+
+
 // Print : 
 void Print_Data(uint32_t Data) {
 
@@ -100,6 +133,10 @@ void setup() {
     dht.begin();
 
     ac.begin();
+    // While the AC is off these only store the settings (nothing is sent).
+    // ac.on() later transmits them together, like the original remote.
+    ac.setMode(CoolixMode::Auto, false);   // false: keep our temperature, not the mode default
+    ac.setTemp(AC_TEMPERATURE);
 
     wifiManager.begin();
 }
@@ -108,6 +145,9 @@ void setup() {
 void loop() {
 
     wifiManager.check_TCP_Connection();
+
+    // Every loop, so a command is handled as soon as it arrives
+    handleCommand();
 
     unsigned long now = millis();
 
